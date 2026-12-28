@@ -21,12 +21,14 @@ button:disabled{opacity:.6;cursor:wait}.share{margin-top:14px;background:#303344
 <div class="score-label">함께 모인 추모의 마음</div><div id="score" aria-live="polite">—</div>
 <button id="remember">🕯️ 희섭이 추모하기</button><br><button class="share" id="share">링크 공유하기</button>
 <p class="status" id="status" role="status">사이트를 준비하고 있습니다.</p><div class="divider"></div>
+<h2 style="color:var(--gold);font-size:22px;margin:0 0 14px">🏆 추모 참여 랭킹</h2>
+<ol id="ranking" style="text-align:left;max-width:420px;margin:0 auto;padding-left:30px;line-height:2;color:#f4f1eb"><li>랭킹을 불러오는 중...</li></ol><p style="color:var(--muted);font-size:12px;margin-top:12px">닉네임은 다른 방문자에게 공개됩니다. 실명이나 개인정보 대신 별명을 사용해 주세요.</p>
 <p class="quote">“기억하는 마음이 모이면,<br>그 순간은 오래도록 남습니다.”</p>
 </section><footer>희섭이를 기억하는 모든 사람과 함께</footer></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
 import {
-  getFirestore, doc, runTransaction, onSnapshot, updateDoc, increment
+  getFirestore, doc, runTransaction, onSnapshot, updateDoc, increment, setDoc, collection, query, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -45,6 +47,31 @@ const rememberBtn = document.querySelector("#remember");
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const scoreRef = doc(db, "memorial_score", "total");
+const rankingEl = document.querySelector("#ranking");
+let nickname = localStorage.getItem("heeseop_nickname") || "";
+if (!nickname) {
+  nickname = (prompt("랭킹에 표시할 닉네임을 입력해 주세요.\n실명 대신 별명을 사용하는 것을 추천해요.") || "").trim().slice(0, 16);
+  if (!nickname) nickname = "익명의 추모자";
+  localStorage.setItem("heeseop_nickname", nickname);
+}
+const rankingQuery = query(collection(db, "memorial_ranking"), orderBy("score", "desc"), limit(10));
+onSnapshot(rankingQuery, (snapshot) => {
+  rankingEl.replaceChildren();
+  if (snapshot.empty) {
+    const li = document.createElement("li");
+    li.textContent = "아직 랭킹 참여자가 없습니다.";
+    rankingEl.append(li);
+    return;
+  }
+  snapshot.forEach((entry) => {
+    const li = document.createElement("li");
+    li.textContent = entry.data().name + " — " + Number(entry.data().score || 0).toLocaleString("ko-KR") + "회";
+    rankingEl.append(li);
+  });
+}, (error) => {
+  console.error(error);
+  rankingEl.textContent = "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.";
+});
 
 const showScore = (n) => {
   scoreEl.textContent = Number(n).toLocaleString("ko-KR");
@@ -78,7 +105,12 @@ rememberBtn.addEventListener("click", () => {
   // Each click queues its own atomic increment in Firestore.
   updateDoc(scoreRef, { score: increment(1) }).catch((error) => {
     console.error(error);
-    statusEl.textContent = "저장에 실패했습니다. 인터넷 연결과 Firestore 규칙을 확인해 주세요.";
+    statusEl.textContent = "전체 점수 저장에 실패했습니다. Firestore 규칙을 확인해 주세요.";
+  });
+  const nicknameRef = doc(db, "memorial_ranking", nickname);
+  setDoc(nicknameRef, { name: nickname, score: increment(1) }, { merge: true }).catch((error) => {
+    console.error(error);
+    statusEl.textContent = "랭킹 저장에 실패했습니다. Firestore 규칙을 확인해 주세요.";
   });
 });
 
