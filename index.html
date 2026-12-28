@@ -26,7 +26,7 @@ button:disabled{opacity:.6;cursor:wait}.share{margin-top:14px;background:#303344
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
 import {
-  getFirestore, doc, runTransaction, onSnapshot
+  getFirestore, doc, runTransaction, onSnapshot, updateDoc, increment
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -77,14 +77,9 @@ rememberBtn.addEventListener("click", async () => {
   rememberBtn.disabled = true;
   statusEl.textContent = "추모의 마음을 전하는 중입니다.";
   try {
-    await runTransaction(db, async (transaction) => {
-      const snapshot = await transaction.get(scoreRef);
-      if (!snapshot.exists()) {
-        transaction.set(scoreRef, { score: 1 });
-      } else {
-        transaction.update(scoreRef, { score: snapshot.data().score + 1 });
-      }
-    });
+    // Firestore applies this increment locally immediately (latency compensation),
+    // then synchronizes it with the server in the background.
+    await updateDoc(scoreRef, { score: increment(1) });
     statusEl.textContent = "추모의 마음이 더해졌습니다.";
   } catch (error) {
     console.error(error);
