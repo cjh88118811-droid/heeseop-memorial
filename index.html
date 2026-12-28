@@ -24,30 +24,92 @@ button:disabled{opacity:.6;cursor:wait}.share{margin-top:14px;background:#303344
 <p class="quote">“기억하는 마음이 모이면,<br>그 순간은 오래도록 남습니다.”</p>
 </section><footer>희섭이를 기억하는 모든 사람과 함께</footer></main>
 <script type="module">
-const SUPABASE_URL="SUPABASE_URL_입력";
-const SUPABASE_ANON_KEY="SUPABASE_ANON_KEY_입력";
-const scoreEl=document.querySelector("#score"),statusEl=document.querySelector("#status"),rememberBtn=document.querySelector("#remember");
-let client=null,localScore=Number(localStorage.getItem("heeseop_demo_score")||0);
-const showScore=n=>scoreEl.textContent=Number(n).toLocaleString("ko-KR");
-if(SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("_입력")&&SUPABASE_ANON_KEY.length>20&&!SUPABASE_ANON_KEY.includes("_입력")){
- try{
-  const{createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-  client=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-  const refresh=async()=>{const{data,error}=await client.from("memorial_score").select("score").eq("id",1).single();if(error)throw error;showScore(data.score)};
-  await refresh();
-  client.channel("memorial-score").on("postgres_changes",{event:"*",schema:"public",table:"memorial_score",filter:"id=eq.1"},p=>{if(p.new?.score!==undefined)showScore(p.new.score)}).subscribe();
-  statusEl.textContent="모두가 함께 보는 실시간 추모 점수입니다.";
- }catch(e){client=null;statusEl.textContent="공동 점수 서버 연결에 실패했습니다. 설정을 확인해 주세요.";console.error(e)}
-}else{showScore(localScore);statusEl.textContent="미리보기입니다. 공동 점수 기능은 Supabase 설정 후 작동합니다."}
-rememberBtn.addEventListener("click",async()=>{
- rememberBtn.disabled=true;
- try{if(client){const{data,error}=await client.rpc("increment_memorial_score");if(error)throw error;showScore(data);statusEl.textContent="추모의 마음이 더해졌습니다."}
- else{localScore++;localStorage.setItem("heeseop_demo_score",String(localScore));showScore(localScore);statusEl.textContent="미리보기 점수입니다. 실제 공동 점수는 서버 설정 후 작동합니다."}}
- catch(e){statusEl.textContent="점수를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.";console.error(e)}
- finally{rememberBtn.disabled=false}
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import {
+  getFirestore, doc, runTransaction, onSnapshot
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC_cNf_ezHE-Q_ebHnqxJpeeoF8vaaM0hA",
+  authDomain: "heeseop-memorial.firebaseapp.com",
+  projectId: "heeseop-memorial",
+  storageBucket: "heeseop-memorial.firebasestorage.app",
+  messagingSenderId: "1056798757254",
+  appId: "1:1056798757254:web:8297dfccb943d4ee115c07",
+  measurementId: "G-C1QPP9KN60"
+};
+
+const scoreEl = document.querySelector("#score");
+const statusEl = document.querySelector("#status");
+const rememberBtn = document.querySelector("#remember");
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const scoreRef = doc(db, "memorial_score", "total");
+
+const showScore = (n) => {
+  scoreEl.textContent = Number(n).toLocaleString("ko-KR");
+};
+
+try {
+  // Create the shared counter document once, if it does not exist.
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(scoreRef);
+    if (!snapshot.exists()) transaction.set(scoreRef, { score: 0 });
+  });
+
+  // Keep every visitor's display synchronized in real time.
+  onSnapshot(scoreRef, (snapshot) => {
+    if (snapshot.exists()) {
+      showScore(snapshot.data().score);
+      statusEl.textContent = "모두가 함께 보는 실시간 추모 점수입니다.";
+    }
+  }, (error) => {
+    console.error(error);
+    statusEl.textContent = "점수를 불러오지 못했습니다. Firestore 보안 규칙을 확인해 주세요.";
+  });
+} catch (error) {
+  console.error(error);
+  scoreEl.textContent = "—";
+  statusEl.textContent = "Firebase 연결에 실패했습니다. Firestore 설정을 확인해 주세요.";
+}
+
+rememberBtn.addEventListener("click", async () => {
+  rememberBtn.disabled = true;
+  statusEl.textContent = "추모의 마음을 전하는 중입니다.";
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(scoreRef);
+      if (!snapshot.exists()) {
+        transaction.set(scoreRef, { score: 1 });
+      } else {
+        transaction.update(scoreRef, { score: snapshot.data().score + 1 });
+      }
+    });
+    statusEl.textContent = "추모의 마음이 더해졌습니다.";
+  } catch (error) {
+    console.error(error);
+    statusEl.textContent = "점수를 올리지 못했습니다. Firestore 보안 규칙을 확인해 주세요.";
+  } finally {
+    rememberBtn.disabled = false;
+  }
 });
-document.querySelector("#share").addEventListener("click",async()=>{
- try{if(navigator.share)await navigator.share({title:"희섭이를 기억하며",text:"함께 희섭이를 추모해 주세요.",url:location.href});else{await navigator.clipboard.writeText(location.href);statusEl.textContent="공유 링크를 복사했습니다."}}
- catch(e){if(e.name!=="AbortError")statusEl.textContent="주소창의 링크를 복사해 공유해 주세요."}
+
+document.querySelector("#share").addEventListener("click", async () => {
+  try {
+    if (navigator.share) {
+      await navigator.share({
+        title: "희섭이를 기억하며",
+        text: "함께 희섭이를 추모해 주세요.",
+        url: location.href
+      });
+    } else {
+      await navigator.clipboard.writeText(location.href);
+      statusEl.textContent = "공유 링크를 복사했습니다.";
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      statusEl.textContent = "주소창의 링크를 복사해 공유해 주세요.";
+    }
+  }
 });
 </script></body></html>
