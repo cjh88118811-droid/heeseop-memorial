@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11131a"><title>희섭이를 기억하며</title>
+<style>
+:root{color-scheme:dark;--gold:#e8c982;--muted:#aeb4c4}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;color:#f4f1eb;background:radial-gradient(ellipse at top,#29283a,#151720 52%,#0c0e13)}
+main{width:min(100%,720px);text-align:center}.card{background:#1b1e29ed;border:1px solid #353747;border-radius:26px;padding:clamp(26px,6vw,54px);box-shadow:0 24px 80px #0007}
+.candle{font-size:42px}.eyebrow{color:var(--gold);letter-spacing:.18em;font-size:12px;margin-top:12px}
+h1{font-size:clamp(30px,7vw,48px);margin:12px 0}.intro{color:var(--muted);line-height:1.8;margin:0 auto 30px;max-width:520px}
+.score-label{color:var(--muted);font-size:14px}#score{font-size:clamp(56px,13vw,86px);line-height:1.2;color:var(--gold);font-weight:750;margin:8px 0 24px;font-variant-numeric:tabular-nums}
+button{border:0;border-radius:999px;padding:17px 30px;width:min(100%,360px);background:linear-gradient(135deg,#f0d99e,#c9a85f);color:#211b10;font-size:17px;font-weight:750;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}.share{margin-top:14px;background:#303344;color:#f4f1eb}.status{min-height:24px;margin:16px 0 0;color:var(--muted);font-size:13px}.divider{height:1px;background:#393b49;margin:30px 0 22px}.quote{color:#d7d3cb;line-height:1.9;font-size:15px}footer{color:#777d8e;font-size:12px;margin-top:20px}
+@media(max-width:480px){body{padding:14px}.card{border-radius:20px}}
+</style></head>
+<body><main><section class="card">
+<div class="candle" aria-hidden="true">🕯️</div><div class="eyebrow">IN MEMORY OF HEESEOP</div>
+<h1>희섭이를 기억하며</h1>
+<p class="intro">작은 마음들이 모여 오래도록 기억되기를.<br>아래 버튼을 눌러 희섭이를 함께 추모해 주세요.</p>
+<div class="score-label">함께 모인 추모의 마음</div><div id="score" aria-live="polite">—</div>
+<button id="remember">🕯️ 희섭이 추모하기</button><br><button class="share" id="share">링크 공유하기</button>
+<p class="status" id="status" role="status">사이트를 준비하고 있습니다.</p><div class="divider"></div>
+<p class="quote">“기억하는 마음이 모이면,<br>그 순간은 오래도록 남습니다.”</p>
+</section><footer>희섭이를 기억하는 모든 사람과 함께</footer></main>
+<script type="module">
+const SUPABASE_URL="SUPABASE_URL_입력";
+const SUPABASE_ANON_KEY="SUPABASE_ANON_KEY_입력";
+const scoreEl=document.querySelector("#score"),statusEl=document.querySelector("#status"),rememberBtn=document.querySelector("#remember");
+let client=null,localScore=Number(localStorage.getItem("heeseop_demo_score")||0);
+const showScore=n=>scoreEl.textContent=Number(n).toLocaleString("ko-KR");
+if(SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("_입력")&&SUPABASE_ANON_KEY.length>20&&!SUPABASE_ANON_KEY.includes("_입력")){
+ try{
+  const{createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  client=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  const refresh=async()=>{const{data,error}=await client.from("memorial_score").select("score").eq("id",1).single();if(error)throw error;showScore(data.score)};
+  await refresh();
+  client.channel("memorial-score").on("postgres_changes",{event:"*",schema:"public",table:"memorial_score",filter:"id=eq.1"},p=>{if(p.new?.score!==undefined)showScore(p.new.score)}).subscribe();
+  statusEl.textContent="모두가 함께 보는 실시간 추모 점수입니다.";
+ }catch(e){client=null;statusEl.textContent="공동 점수 서버 연결에 실패했습니다. 설정을 확인해 주세요.";console.error(e)}
+}else{showScore(localScore);statusEl.textContent="미리보기입니다. 공동 점수 기능은 Supabase 설정 후 작동합니다."}
+rememberBtn.addEventListener("click",async()=>{
+ rememberBtn.disabled=true;
+ try{if(client){const{data,error}=await client.rpc("increment_memorial_score");if(error)throw error;showScore(data);statusEl.textContent="추모의 마음이 더해졌습니다."}
+ else{localScore++;localStorage.setItem("heeseop_demo_score",String(localScore));showScore(localScore);statusEl.textContent="미리보기 점수입니다. 실제 공동 점수는 서버 설정 후 작동합니다."}}
+ catch(e){statusEl.textContent="점수를 올리지 못했습니다. 잠시 후 다시 시도해 주세요.";console.error(e)}
+ finally{rememberBtn.disabled=false}
+});
+document.querySelector("#share").addEventListener("click",async()=>{
+ try{if(navigator.share)await navigator.share({title:"희섭이를 기억하며",text:"함께 희섭이를 추모해 주세요.",url:location.href});else{await navigator.clipboard.writeText(location.href);statusEl.textContent="공유 링크를 복사했습니다."}}
+ catch(e){if(e.name!=="AbortError")statusEl.textContent="주소창의 링크를 복사해 공유해 주세요."}
+});
+</script></body></html>
