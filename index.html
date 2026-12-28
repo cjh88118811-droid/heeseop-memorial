@@ -73,19 +73,13 @@ try {
   statusEl.textContent = "Firebase 연결에 실패했습니다. Firestore 설정을 확인해 주세요.";
 }
 
-rememberBtn.addEventListener("click", async () => {
-  rememberBtn.disabled = true;
-  try {
-    // Firestore applies this increment locally immediately (latency compensation),
-    // then synchronizes it with the server in the background.
-    await updateDoc(scoreRef, { score: increment(1) });
-    statusEl.textContent = "추모의 마음이 더해졌습니다.";
-  } catch (error) {
+rememberBtn.addEventListener("click", () => {
+  // Do not disable the button or wait for the server response.
+  // Each click queues its own atomic increment in Firestore.
+  updateDoc(scoreRef, { score: increment(1) }).catch((error) => {
     console.error(error);
-    statusEl.textContent = "점수를 올리지 못했습니다. Firestore 보안 규칙을 확인해 주세요.";
-  } finally {
-    rememberBtn.disabled = false;
-  }
+    statusEl.textContent = "저장에 실패했습니다. 인터넷 연결과 Firestore 규칙을 확인해 주세요.";
+  });
 });
 
 document.querySelector("#share").addEventListener("click", async () => {
