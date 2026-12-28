@@ -107,7 +107,7 @@ rememberBtn.addEventListener("click", () => {
     console.error(error);
     statusEl.textContent = "전체 점수 저장에 실패했습니다. Firestore 규칙을 확인해 주세요.";
   });
-  const nicknameRef = doc(db, "memorial_ranking", nickname);
+  const nicknameRef = doc(db, "memorial_ranking", encodeURIComponent(nickname));
   setDoc(nicknameRef, { name: nickname, score: increment(1) }, { merge: true }).catch((error) => {
     console.error(error);
     statusEl.textContent = "랭킹 저장에 실패했습니다. Firestore 규칙을 확인해 주세요.";
