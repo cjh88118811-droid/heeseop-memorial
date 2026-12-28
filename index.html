@@ -75,7 +75,6 @@ try {
 
 rememberBtn.addEventListener("click", async () => {
   rememberBtn.disabled = true;
-  statusEl.textContent = "추모의 마음을 전하는 중입니다.";
   try {
     // Firestore applies this increment locally immediately (latency compensation),
     // then synchronizes it with the server in the background.
